@@ -80,6 +80,9 @@ nav.tabs button.ativo{color:var(--pri);border-bottom-color:var(--pri);font-weigh
 /* botão câmara */
 #btCam{position:fixed;right:22px;bottom:calc(22px + var(--safe-b));width:68px;height:68px;border-radius:50%;background:var(--pri);color:#fff;border:0;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.3);display:none;z-index:20}
 #btCam.on{display:block}
+#btAlterna{position:fixed;left:22px;bottom:calc(22px + var(--safe-b));width:68px;height:68px;border-radius:50%;border:0;font-size:28px;box-shadow:0 6px 18px rgba(0,0,0,.3);display:none;z-index:20;background:#fff}
+#btAlterna.on{display:block}
+#btAlterna.borracha{background:#1c2426;color:#fff}
 /* janela da câmara */
 #camJanela{position:fixed;z-index:30;width:360px;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);display:none;flex-direction:column;touch-action:none}
 #camJanela.on{display:flex}
@@ -226,6 +229,7 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
 </section>
 
 <button id="btCam" title="Câmara">📷</button>
+<button id="btAlterna" title="Alternar caneta / borracha">✏️</button>
 <div id="camJanela">
   <div id="camBarra"><span id="camTitulo">Câmara</span><button id="camGrande" title="Aumentar/reduzir">⤢</button><button id="camFechar" title="Fechar">✕</button></div>
   <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column"><video id="camVideo" playsinline muted autoplay></video><div id="camErro"></div><div id="camFlash"></div></div>

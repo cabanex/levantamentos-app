@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.3.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -366,7 +366,10 @@ async function mudarTab(t) {
       return;
     }
     await Vis.abrir({ chave: t, paginas: t === 'planta' ? LEV.paginas : LEV.dvPaginas, editavel: true, folhas: t === 'planta' });
-  } else if (t === 'fotos') { $('#pFotos').classList.add('ativo'); desenharFotos(); }
+    return;
+  }
+  $('#btAlterna').classList.remove('on');
+  if (t === 'fotos') { $('#pFotos').classList.add('ativo'); desenharFotos(); }
   else if (t === 'docs') { $('#pDocs').classList.add('ativo'); desenharListaFich(); }
   else if (t === 'notas') { $('#pNotas').classList.add('ativo'); }
 }
@@ -423,7 +426,20 @@ const Vis = (() => {
     $$('#gFerr button').forEach((b) => b.classList.toggle('ativo', b.dataset.f === st.ferr));
     $('#btDedo').classList.toggle('ativo', CFG.dedo);
   }
-  function setFerr(f) { st.ferr = f; if (f !== 'pino') { st.pinoPendente = null; $('#faixaPino').classList.remove('on'); } montarFerramentas(); }
+  function setFerr(f) {
+    st.ferr = f; if (f !== 'pino') { st.pinoPendente = null; $('#faixaPino').classList.remove('on'); }
+    if (['caneta', 'marcador', 'texto'].includes(f)) st.ultDesenho = f;
+    montarFerramentas(); atualizarAlterna();
+  }
+  function atualizarAlterna() {
+    const b = $('#btAlterna');
+    b.classList.toggle('on', st.editavel && $('#vis').classList.contains('ativo') && $('#ecraLev').classList.contains('ativo'));
+    const borr = st.ferr === 'borracha';
+    b.classList.toggle('borracha', borr);
+    b.textContent = borr ? '⌫' : ({ marcador: '🖍', texto: 'T' }[st.ultDesenho] || '✏️');
+  }
+  $('#btAlterna').onclick = () => setFerr(st.ferr === 'borracha' ? (st.ultDesenho || 'caneta') : 'borracha');
+  function desfazer() { $('#btUndo').click(); }
   $$('#gFerr button').forEach((b) => (b.onclick = () => {
     if (b.dataset.f === 'pino') { escolherPino(); return; }
     setFerr(b.dataset.f);
@@ -469,7 +485,7 @@ const Vis = (() => {
     st.chaveAnterior = chave;
     $('#gFerr').style.display = $('#gCores').style.display = $('#gEsp').style.display = $('#gHist').style.display = editavel ? '' : 'none';
     $('#btFolha').style.display = folhas ? '' : 'none';
-    montarFerramentas();
+    montarFerramentas(); atualizarAlterna();
     await carregarPagina();
   }
   async function carregarPagina() {
@@ -618,7 +634,7 @@ const Vis = (() => {
   // ----- gestos -----
   const ptrs = new Map();
   let modo = null; // 'desenho' | 'nav' | 'borracha'
-  let nav0 = null, toque0 = null, penVisto = false;
+  let nav0 = null, toque0 = null, toque2 = null, penVisto = false;
   function podeDesenhar(e) {
     if (!st.editavel || st.ferr === 'mover') return false;
     if (e.pointerType === 'pen') return true;
@@ -637,7 +653,8 @@ const Vis = (() => {
     if (!modo && ptrs.size === 1 && podeDesenhar(e)) { iniciarAccao(e); return; }
     if (modo === 'desenho' || modo === 'borracha') return; // pen a desenhar: ignora palma
     modo = 'nav'; iniciarNav();
-    if (ptrs.size === 1) toque0 = { x: e.clientX, y: e.clientY, t: Date.now() };
+    if (ptrs.size === 1) { toque0 = { x: e.clientX, y: e.clientY, t: Date.now() }; toque2 = null; }
+    if (ptrs.size === 2 && toque0 && Date.now() - toque0.t < 250) toque2 = { t: Date.now(), S: st.S, tx: st.tx, ty: st.ty };
   });
   palco.addEventListener('pointermove', (e) => {
     if (!ptrs.has(e.pointerId)) return;
@@ -660,6 +677,11 @@ const Vis = (() => {
       guardarUndo(); itensPagina().push(it); gravarLev(); desenharTinta(); modo = null;
     } else if (modo === 'borracha') { modo = null; gravarLev(); sincronizarPinos(); }
     else if (modo === 'nav') {
+      if (toque2 && ptrs.size === 0) {
+        const parado = Math.abs(st.S - toque2.S) / toque2.S < 0.04 && Math.hypot(st.tx - toque2.tx, st.ty - toque2.ty) < 12;
+        if (parado && Date.now() - toque2.t < 400 && st.editavel) { desfazer(); toast('Desfeito', 900); }
+        toque2 = null;
+      }
       if (toque0 && ptrs.size === 0 && Math.hypot(info.x - toque0.x, info.y - toque0.y) < 8 && Date.now() - toque0.t < 350) toqueSimples(info.x, info.y);
       if (ptrs.size === 0) { modo = null; toque0 = null; } else iniciarNav();
       if (ptrs.size > 0) toque0 = null;
@@ -1082,7 +1104,7 @@ async function processarSaida() {
 $('#btEnviarPend').onclick = () => { if (!navigator.onLine) { toast('Sem rede.'); return; } processarSaida(); };
 
 /* ======================= Navegação / config ======================= */
-function mostrarEcra(id) { $$('.ecra').forEach((e) => e.classList.toggle('ativo', e.id === id)); if (id !== 'ecraLev') $('#btCam').classList.remove('on'); }
+function mostrarEcra(id) { $$('.ecra').forEach((e) => e.classList.toggle('ativo', e.id === id)); if (id !== 'ecraLev') { $('#btCam').classList.remove('on'); $('#btAlterna').classList.remove('on'); } }
 $$('#tabs button').forEach((b) => (b.onclick = () => mudarTab(b.dataset.tab)));
 $('#btVoltar').onclick = async () => { Cam.fechar(); clearTimeout(gravarT); if (LEV) await DB.put('lev', LEV); LEV = null; $('#faixaPino').classList.remove('on'); mostrarLista(); };
 $('#btAtualizar').onclick = atualizarListaServidor;
