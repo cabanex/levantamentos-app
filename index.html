@@ -237,6 +237,24 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
 <div class="modal" id="modal"><div class="cx" id="modalCx"></div></div>
 <div class="toast" id="toast"></div>
 
+<div id="resgate" style="display:none;position:fixed;inset:0;z-index:100;background:#f4f6f7;padding:60px 30px;text-align:center;font:17px -apple-system,sans-serif">
+  <h2>A app não arrancou</h2><p id="resgateErro" style="color:#c53030"></p>
+  <p>Os dados guardados no iPad (anotações e fotos) não são apagados.</p>
+  <button id="btResgate" style="font-size:18px;padding:12px 20px;border-radius:12px;background:#0a6cb4;color:#fff;border:0">Atualizar a app</button>
+</div>
+<script>
+(function(){
+  function mostrar(msg){ var r=document.getElementById('resgate'); if(!r) return; document.getElementById('resgateErro').textContent=msg||''; r.style.display='block'; }
+  window.addEventListener('error', function(e){ if(!window.__levOk) mostrar(e.message); });
+  window.addEventListener('unhandledrejection', function(e){ if(!window.__levOk) mostrar(String(e.reason && e.reason.message || e.reason)); });
+  setTimeout(function(){ if(!window.__levOk) mostrar('Tempo de arranque excedido.'); }, 8000);
+  document.getElementById('btResgate').onclick = async function(){
+    try { var rs = await navigator.serviceWorker.getRegistrations(); for (var r of rs) await r.unregister(); } catch(e){}
+    try { var ks = await caches.keys(); for (var k of ks) await caches.delete(k); } catch(e){}
+    location.replace(location.pathname + '?r=' + Date.now());
+  };
+})();
+</script>
 <script src="vendor/pdf-lib.min.js"></script>
 <script type="module" src="app.js"></script>
 </body>

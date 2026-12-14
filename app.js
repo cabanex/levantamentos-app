@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.1.0';
+const VERSAO = '1.1.1';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -1102,6 +1102,7 @@ $('#btApagarTudo').onclick = async () => {
   atualizarRede();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  window.__levOk = true;
   await mostrarLista();
   if (navigator.onLine && CFG.url) { atualizarListaServidor(); processarSaida(); }
 })();
