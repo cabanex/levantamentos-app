@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.1.1';
+const VERSAO = '1.2.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -182,7 +182,9 @@ function cartaoLev(l, saida) {
   let botoes = '';
   if (l.estado === 'remoto') botoes = `<button class="pri" data-acao="descarregar" data-id="${l.id}">Descarregar</button>`;
   else {
-    botoes = `<button class="pri" data-acao="abrir" data-id="${l.id}">Abrir</button>`;
+    const novos = (l.ficheirosServidor || []).filter((f) => podeVer(f) && !(l.ficheiros || []).some((x) => x.id === f.id)).length;
+    botoes = novos ? `<button data-acao="descarregar" data-id="${l.id}" title="Há ficheiros novos no Drive">⬇︎ ${novos} novo(s)</button> ` : '';
+    botoes += `<button class="pri" data-acao="abrir" data-id="${l.id}">Abrir</button>`;
     if (l.estado === 'enviado') botoes += ` <button data-acao="limpar" data-id="${l.id}" title="Apagar do iPad">🗑</button>`;
     else botoes += ` <button data-acao="menu" data-id="${l.id}">⋯</button>`;
   }
@@ -273,7 +275,14 @@ async function descarregar(id, forcar = false) {
       await DB.put('lev', l);
     } else {
       // ficheiros novos que entretanto apareceram no Drive
-      for (const f of ficheiros) if (!l.ficheiros.find((x) => x.id === f.id)) l.ficheiros.push({ ...f, papel: 'doc' });
+      let novos = 0;
+      for (const f of ficheiros) {
+        if (l.ficheiros.find((x) => x.id === f.id)) continue;
+        let papel = papelInicial(f);
+        if (papel === 'dv' && l.ficheiros.some((x) => x.papel === 'dv')) papel = 'doc';
+        l.ficheiros.push({ ...f, papel }); novos++;
+      }
+      if (novos) await reconstruirPaginas(l);
       await DB.put('lev', l);
     }
     toast(`${l.num} pronto para usar offline`);
