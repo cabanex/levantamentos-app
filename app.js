@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.0.1';
+const VERSAO = '1.1.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -728,6 +728,7 @@ const Vis = (() => {
     if (f) { f.pino = { chave: chaveAnot(), x, y }; await DB.put('fotos', f); }
     gravarLev(); desenharTinta();
     toast(`Foto ${n} marcada na planta`);
+    Cam.mostrarUlt();
     setFerr(st.ultFerr || 'caneta');
   }
   async function toqueSimples(cx, cy) {
@@ -776,7 +777,7 @@ async function prepararFoto(file) {
     return await new Promise((res) => c.toBlob((b) => res(b || file), 'image/jpeg', 0.86));
   } catch { return file; }
 }
-async function guardarFotos(files, marcar) {
+async function guardarFotos(files, marcar, silencioso = false) {
   if (!LEV || !files.length) return;
   let ultimo = null;
   for (const file of files) {
@@ -792,12 +793,90 @@ async function guardarFotos(files, marcar) {
     Vis.ultFerr = ['caneta', 'marcador', 'texto', 'borracha', 'mover'].includes(Vis.estado.ferr) ? Vis.estado.ferr : 'caneta';
     if (tabAtual !== 'planta') await mudarTab('planta');
     Vis.escolherPino(ultimo);
-  } else toast(`${files.length} foto(s) guardada(s)`);
+  } else if (!silencioso) toast(`${files.length} foto(s) guardada(s)`);
+  Cam.mostrarUlt();
 }
-$('#btCam').onclick = () => $('#inCam').click();
+$('#btCam').onclick = () => Cam.alternar();
+$('#btFotoJanela').onclick = () => Cam.abrir();
 $('#btFotoNova').onclick = () => $('#inCam').click();
+
+/* ---------- janela de câmara sempre aberta ---------- */
+const Cam = (() => {
+  const jan = $('#camJanela'), video = $('#camVideo');
+  let stream = null, aberta = false, ultUrl = null;
+  function posicaoInicial() {
+    const g = JSON.parse(localStorage.getItem('lev.camPos') || 'null');
+    const w = jan.offsetWidth || 360;
+    const x = g ? Math.min(g.x, innerWidth - 120) : innerWidth - w - 100;
+    const y = g ? Math.min(g.y, innerHeight - 80) : innerHeight - 440;
+    jan.style.left = Math.max(0, x) + 'px'; jan.style.top = Math.max(0, y) + 'px';
+  }
+  async function ligar() {
+    $('#camErro').style.display = 'none'; video.style.display = '';
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
+      video.srcObject = stream; await video.play().catch(() => {});
+    } catch (e) {
+      video.style.display = 'none';
+      $('#camErro').style.display = 'block';
+      $('#camErro').textContent = 'Não foi possível abrir a câmara (' + (e.name || e.message) + '). Confirma a autorização da câmara para esta app nas Definições do iPad.';
+    }
+  }
+  function desligar() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  async function abrir() {
+    if (!LEV) return;
+    aberta = true; jan.classList.add('on'); posicaoInicial(); mostrarUlt(); await ligar();
+  }
+  function fechar() { aberta = false; jan.classList.remove('on'); jan.classList.remove('grande'); desligar(); }
+  function alternar() { aberta ? fechar() : abrir(); }
+  async function disparar() {
+    if (!stream || !video.videoWidth) return;
+    const vw = video.videoWidth, vh = video.videoHeight;
+    const k = CFG.reduzir ? Math.min(1, 2560 / Math.max(vw, vh)) : 1;
+    const c = document.createElement('canvas'); c.width = Math.round(vw * k); c.height = Math.round(vh * k);
+    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    const f = $('#camFlash'); f.style.transition = 'none'; f.style.opacity = '.8'; requestAnimationFrame(() => { f.style.transition = 'opacity .3s'; f.style.opacity = '0'; });
+    const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
+    if (blob) await guardarFotos([blob], false, true);
+  }
+  async function mostrarUlt() {
+    if (!LEV) return;
+    const fotos = (await DB.porLev('fotos', LEV.id)).sort((a, b) => a.n - b.n);
+    const u = fotos[fotos.length - 1];
+    $('#camTitulo').textContent = `Câmara · ${fotos.length} foto(s)`;
+    if (ultUrl) URL.revokeObjectURL(ultUrl); ultUrl = null;
+    if (!u) { $('#camUlt').innerHTML = '<span style="opacity:.7">Toca no botão branco para fotografar</span>'; return; }
+    ultUrl = URL.createObjectURL(u.blob);
+    $('#camUlt').innerHTML = `<img src="${ultUrl}"><span>${LEV.num}_${pad3(u.n)}</span>${u.pino ? '<span>📍</span>' : `<button id="camMarcar">📍 Marcar</button>`}`;
+    const b = $('#camMarcar');
+    if (b) b.onclick = async () => {
+      jan.classList.remove('grande');
+      Vis.ultFerr = ['caneta', 'marcador', 'texto', 'borracha', 'mover'].includes(Vis.estado.ferr) ? Vis.estado.ferr : 'caneta';
+      if (tabAtual !== 'planta') await mudarTab('planta');
+      Vis.escolherPino(u.n);
+    };
+  }
+  // arrastar a janela pela barra
+  let arr = null;
+  $('#camBarra').addEventListener('pointerdown', (e) => {
+    if (e.target.tagName === 'BUTTON' || jan.classList.contains('grande')) return;
+    arr = { x: e.clientX - jan.offsetLeft, y: e.clientY - jan.offsetTop, id: e.pointerId };
+    try { $('#camBarra').setPointerCapture(e.pointerId); } catch {}
+  });
+  $('#camBarra').addEventListener('pointermove', (e) => {
+    if (!arr || e.pointerId !== arr.id) return;
+    const x = Math.max(0, Math.min(innerWidth - 80, e.clientX - arr.x)), y = Math.max(0, Math.min(innerHeight - 60, e.clientY - arr.y));
+    jan.style.left = x + 'px'; jan.style.top = y + 'px';
+  });
+  $('#camBarra').addEventListener('pointerup', () => { if (arr) localStorage.setItem('lev.camPos', JSON.stringify({ x: jan.offsetLeft, y: jan.offsetTop })); arr = null; });
+  $('#camGrande').onclick = () => jan.classList.toggle('grande');
+  $('#camFechar').onclick = fechar;
+  $('#camDisparo').onclick = disparar;
+  document.addEventListener('visibilitychange', () => { if (!aberta) return; if (document.hidden) desligar(); else ligar(); });
+  return { abrir, fechar, alternar, mostrarUlt, get aberta() { return aberta; } };
+})();
 $('#btFotoGaleria').onclick = () => $('#inGaleria').click();
-$('#inCam').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; await guardarFotos(fs, true); };
+$('#inCam').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; await guardarFotos(fs, false); };
 $('#inGaleria').onchange = async (e) => { const fs = [...e.target.files]; e.target.value = ''; await guardarFotos(fs, false); };
 
 let urlsFotos = [];
@@ -809,7 +888,7 @@ async function desenharFotos() {
     return `<div class="foto"><img src="${u}" data-ver="${f.n}" loading="lazy">
       <div class="rod"><b>${LEV.num}_${pad3(f.n)}</b>${f.pino ? '📍' : ''}
       <button data-pino="${f.n}" title="Marcar na planta">📍</button><button data-del="${f.id}" title="Apagar">🗑</button></div></div>`;
-  }).join('') : '<div class="vazio">Ainda sem fotos. Toca em 📷 (botão redondo) em qualquer separador.</div>';
+  }).join('') : '<div class="vazio">Ainda sem fotos. O botão redondo 📷 abre a câmara por cima da planta.</div>';
   $$('#grelhaFotos [data-ver]').forEach((e) => (e.onclick = () => verFoto(+e.dataset.ver)));
   $$('#grelhaFotos [data-pino]').forEach((e) => (e.onclick = async () => { Vis.ultFerr = 'caneta'; await mudarTab('planta'); Vis.escolherPino(+e.dataset.pino); }));
   $$('#grelhaFotos [data-del]').forEach((e) => (e.onclick = async () => {
@@ -950,7 +1029,7 @@ $('#btConcluir').onclick = async () => {
     LEV.estado = 'a-enviar'; LEV.concluido = Date.now(); await DB.put('lev', LEV);
     fecharModal();
     toast(navigator.onLine ? 'A enviar…' : 'Sem rede: fica em fila e envia quando houver rede.', 4000);
-    $('#btCam').classList.remove('on');
+    $('#btCam').classList.remove('on'); Cam.fechar();
     await mostrarLista();
     processarSaida();
   } catch (e) {
@@ -996,7 +1075,7 @@ $('#btEnviarPend').onclick = () => { if (!navigator.onLine) { toast('Sem rede.')
 /* ======================= Navegação / config ======================= */
 function mostrarEcra(id) { $$('.ecra').forEach((e) => e.classList.toggle('ativo', e.id === id)); if (id !== 'ecraLev') $('#btCam').classList.remove('on'); }
 $$('#tabs button').forEach((b) => (b.onclick = () => mudarTab(b.dataset.tab)));
-$('#btVoltar').onclick = async () => { clearTimeout(gravarT); if (LEV) await DB.put('lev', LEV); LEV = null; $('#faixaPino').classList.remove('on'); mostrarLista(); };
+$('#btVoltar').onclick = async () => { Cam.fechar(); clearTimeout(gravarT); if (LEV) await DB.put('lev', LEV); LEV = null; $('#faixaPino').classList.remove('on'); mostrarLista(); };
 $('#btAtualizar').onclick = atualizarListaServidor;
 $('#btCfg').onclick = async () => {
   $('#cfgUrl').value = CFG.url; $('#cfgChave').value = CFG.chave; $('#cfgReduzir').checked = CFG.reduzir; $('#cfgDedo').checked = CFG.dedo;

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Levantamentos">
 <meta name="theme-color" content="#0a6cb4">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,14 +19,14 @@
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
-body{display:flex;flex-direction:column;padding-top:var(--safe-t)}
+body{display:flex;flex-direction:column}
 button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--txt);border-radius:10px;padding:8px 14px;cursor:pointer;min-height:40px}
 button.pri{background:var(--pri);color:#fff;border-color:var(--pri)}
 button.perigo{color:var(--err)}
 button:disabled{opacity:.45}
 button.ico{min-width:44px;padding:6px 10px;font-size:20px;line-height:1}
 input[type=text],input[type=url],input[type=password],textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
-header.barra{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--pri);color:#fff;min-height:56px}
+header.barra{display:flex;align-items:center;gap:8px;padding:8px 12px;padding-top:calc(max(var(--safe-t), 24px) + 8px);padding-left:max(12px, env(safe-area-inset-left));padding-right:max(12px, env(safe-area-inset-right));background:var(--pri);color:#fff;min-height:56px}
 header.barra img.logo{height:34px;width:auto;display:block;margin-right:4px}
 header.barra h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header.barra button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25);color:#fff}
@@ -80,6 +80,23 @@ nav.tabs button.ativo{color:var(--pri);border-bottom-color:var(--pri);font-weigh
 /* botão câmara */
 #btCam{position:fixed;right:22px;bottom:calc(22px + var(--safe-b));width:68px;height:68px;border-radius:50%;background:var(--pri);color:#fff;border:0;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.3);display:none;z-index:20}
 #btCam.on{display:block}
+/* janela da câmara */
+#camJanela{position:fixed;z-index:30;width:360px;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.45);display:none;flex-direction:column;touch-action:none}
+#camJanela.on{display:flex}
+#camJanela.grande{left:10px!important;top:calc(max(var(--safe-t),24px) + 10px)!important;width:calc(100vw - 20px)!important;height:calc(100vh - max(var(--safe-t),24px) - 20px - var(--safe-b))}
+#camBarra{display:flex;align-items:center;gap:6px;padding:4px 6px;background:#1c2426;color:#fff;font-size:14px;cursor:move}
+#camBarra span{flex:1;padding-left:4px}
+#camBarra button{min-height:32px;padding:2px 10px;background:#33403f;color:#fff;border:0}
+#camVideo{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;display:block}
+#camJanela.grande #camVideo{flex:1;aspect-ratio:auto;object-fit:contain;min-height:0}
+#camAcoes{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#111}
+#camDisparo{width:62px;height:62px;border-radius:50%;background:#fff;border:5px solid #9aa7aa;padding:0;flex:none;min-height:0}
+#camDisparo:active{transform:scale(.92)}
+#camUlt{flex:1;display:flex;align-items:center;gap:8px;color:#fff;font-size:14px;min-width:0}
+#camUlt img{width:52px;height:40px;object-fit:cover;border-radius:6px;background:#333}
+#camUlt button{min-height:36px;padding:4px 10px;font-size:14px}
+#camFlash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#camErro{color:#fff;padding:20px;font-size:14px;display:none}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
 .modal.on{display:flex}
@@ -167,7 +184,8 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
 
   <div id="pFotos" class="painel"><div class="scroll">
     <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
-      <button class="pri" id="btFotoNova">📷 Tirar foto</button>
+      <button class="pri" id="btFotoJanela">📷 Abrir câmara</button>
+      <button id="btFotoNova">Câmara do iPad (máx. qualidade)</button>
       <button id="btFotoGaleria">Importar da galeria</button>
     </div>
     <div class="grelha" id="grelhaFotos"></div>
@@ -207,7 +225,12 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
   </div>
 </section>
 
-<button id="btCam" title="Tirar foto">📷</button>
+<button id="btCam" title="Câmara">📷</button>
+<div id="camJanela">
+  <div id="camBarra"><span id="camTitulo">Câmara</span><button id="camGrande" title="Aumentar/reduzir">⤢</button><button id="camFechar" title="Fechar">✕</button></div>
+  <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column"><video id="camVideo" playsinline muted autoplay></video><div id="camErro"></div><div id="camFlash"></div></div>
+  <div id="camAcoes"><button id="camDisparo" title="Tirar foto"></button><div id="camUlt"></div></div>
+</div>
 <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="inGaleria" accept="image/*" multiple hidden>
 
