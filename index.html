@@ -7,13 +7,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Levantamentos">
-<meta name="theme-color" content="#0f4c5c">
+<meta name="theme-color" content="#0a6cb4">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
 <title>Levantamentos</title>
 <style>
 :root{
-  --pri:#0f4c5c; --pri2:#e8f1f3; --txt:#1c2426; --mut:#6b7a7e; --bg:#f4f6f7; --card:#fff;
+  --pri:#0a6cb4; --pri2:#e6f0f9; --txt:#1c2426; --mut:#6b7a7e; --bg:#f4f6f7; --card:#fff;
   --ok:#1f8a4c; --warn:#b7791f; --err:#c53030; --line:#dde3e5;
   --safe-t:env(safe-area-inset-top); --safe-b:env(safe-area-inset-bottom);
 }
@@ -27,6 +27,7 @@ button:disabled{opacity:.45}
 button.ico{min-width:44px;padding:6px 10px;font-size:20px;line-height:1}
 input[type=text],input[type=url],input[type=password],textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
 header.barra{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--pri);color:#fff;min-height:56px}
+header.barra img.logo{height:34px;width:auto;display:block;margin-right:4px}
 header.barra h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 header.barra button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.25);color:#fff}
 header.barra button.pri{background:#fff;color:var(--pri)}
@@ -103,6 +104,7 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
 <!-- ===== Lista ===== -->
 <section id="ecraLista" class="ecra ativo">
   <header class="barra">
+    <img class="logo" src="logo-branco.png" alt="Zona Térmica">
     <h1>Levantamentos</h1>
     <span id="rede1" class="estado-rede"></span>
     <button id="btEnviarPend" style="display:none"></button>
@@ -186,6 +188,7 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
 <section id="ecraCfg" class="ecra">
   <header class="barra">
     <button id="btCfgVoltar" class="ico">‹</button>
+    <img class="logo" src="logo-branco.png" alt="Zona Térmica">
     <h1>Configuração</h1>
   </header>
   <div class="scroll" style="max-width:720px">

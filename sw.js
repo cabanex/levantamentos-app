@@ -1,6 +1,6 @@
 // Service worker: guarda a app para funcionar sem rede.
-const CACHE = 'levapp-v1.0.0';
-const FICHEIROS = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png',
+const CACHE = 'levapp-v1.0.1';
+const FICHEIROS = ['./', './index.html', './app.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-180.png', './logo-branco.png',
   './vendor/pdf.min.mjs', './vendor/pdf.worker.min.mjs', './vendor/pdf-lib.min.js'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHEIROS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {
