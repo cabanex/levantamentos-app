@@ -42,6 +42,7 @@ header.barra button.pri{background:#fff;color:var(--pri)}
 .card .t1{font-weight:600}
 .card .t2{color:var(--mut);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chip{display:inline-block;font-size:12px;padding:2px 8px;border-radius:20px;background:var(--pri2);color:var(--pri);margin-right:6px;vertical-align:middle}
+.chip.tec{color:#fff;font-weight:600}.chip.tec-LC{background:#0a6cb4}.chip.tec-FM{background:#7b3fa0}
 .chip.ok{background:#e3f4ea;color:var(--ok)}.chip.warn{background:#fdf1dc;color:var(--warn)}.chip.err{background:#fde2e2;color:var(--err)}
 .vazio{color:var(--mut);text-align:center;padding:30px 10px}
 .prog{height:4px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}
@@ -93,6 +94,11 @@ nav.tabs button.ativo{color:var(--pri);border-bottom-color:var(--pri);font-weigh
 #camVideo{width:100%;aspect-ratio:4/3;object-fit:cover;background:#000;display:block}
 #camJanela.grande #camVideo{flex:1;aspect-ratio:auto;object-fit:contain;min-height:0}
 #camAcoes{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#111}
+#camZoom{display:flex;align-items:center;gap:4px;color:#fff;font-size:14px}
+#camZoom button{min-height:34px;min-width:34px;padding:0;background:#33403f;color:#fff;border:0;font-size:18px}
+#camZv{min-width:40px;text-align:center}
+.paleta{display:flex;flex-wrap:wrap;gap:10px}.paleta button{min-width:84px;min-height:64px;font-size:20px;font-weight:700}
+.paleta .q{border:3px solid currentColor;border-radius:4px;padding:2px 8px}.paleta .c{border:3px solid currentColor;border-radius:50%;padding:6px 8px}
 #camDisparo{width:62px;height:62px;border-radius:50%;background:#fff;border:5px solid #9aa7aa;padding:0;flex:none;min-height:0}
 #camDisparo:active{transform:scale(.92)}
 #camUlt{flex:1;display:flex;align-items:center;gap:8px;color:#fff;font-size:14px;min-width:0}
@@ -160,6 +166,7 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
         <button class="ico" data-f="caneta" title="Caneta">✏️</button>
         <button class="ico" data-f="marcador" title="Marcador">🖍</button>
         <button class="ico" data-f="texto" title="Texto">T</button>
+        <button class="ico" data-f="carimbo" id="btCarimbo" title="Carimbos">▢</button>
         <button class="ico" data-f="pino" title="Marcar foto">📍</button>
         <button class="ico" data-f="borracha" title="Borracha">⌫</button>
       </div>
@@ -217,6 +224,8 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
     <div class="campo"><label>Chave</label><input type="password" id="cfgChave" autocomplete="off"></div>
     <label class="linha-cfg"><input type="checkbox" id="cfgReduzir"> Reduzir fotos para 2560 px (envio mais rápido)</label>
     <label class="linha-cfg"><input type="checkbox" id="cfgDedo"> Desenhar com o dedo (sem Apple Pencil)</label>
+    <div class="campo"><label>Técnico deste iPad (filtra a lista)</label><select id="cfgTec" style="font:inherit;padding:8px;border-radius:10px;border:1px solid var(--line)"><option value="">Todos</option><option value="LC">LC — Luís</option><option value="FM">FM — Filipe</option></select></div>
+    <div class="campo"><label>Carimbos (□ quadrado, ○ círculo, separados por vírgulas)</label><input type="text" id="cfgCarimbos"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="pri" id="btCfgGuardar">Guardar e testar ligação</button>
     </div>
@@ -232,8 +241,8 @@ label.linha-cfg{display:flex;gap:10px;align-items:center;margin:10px 0}
 <button id="btAlterna" title="Alternar caneta / borracha">✏️</button>
 <div id="camJanela">
   <div id="camBarra"><span id="camTitulo">Câmara</span><button id="camGrande" title="Aumentar/reduzir">⤢</button><button id="camFechar" title="Fechar">✕</button></div>
-  <div style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column"><video id="camVideo" playsinline muted autoplay></video><div id="camErro"></div><div id="camFlash"></div></div>
-  <div id="camAcoes"><button id="camDisparo" title="Tirar foto"></button><div id="camUlt"></div></div>
+  <div id="camArea" style="position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;touch-action:none"><video id="camVideo" playsinline muted autoplay></video><div id="camErro"></div><div id="camFlash"></div></div>
+  <div id="camAcoes"><button id="camDisparo" title="Tirar foto"></button><div id="camZoom"><button id="camZm">−</button><span id="camZv">1×</span><button id="camZp">+</button></div><div id="camUlt"></div></div>
 </div>
 <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
 <input type="file" id="inGaleria" accept="image/*" multiple hidden>

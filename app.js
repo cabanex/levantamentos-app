@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.3.0';
+const VERSAO = '1.4.0';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -14,6 +14,8 @@ const CFG = {
   get chave() { return localStorage.getItem('lev.chave') || ''; },
   get reduzir() { return localStorage.getItem('lev.reduzir') !== '0'; },
   get dedo() { return localStorage.getItem('lev.dedo') === '1'; },
+  get tecnico() { return localStorage.getItem('lev.tecnico') || ''; },
+  get carimbos() { return localStorage.getItem('lev.carimbos') || '□AC, □UE, ○TA'; },
   set(k, v) { localStorage.setItem('lev.' + k, v); },
 };
 
@@ -146,6 +148,9 @@ async function mostrarLista() {
   const porId = new Map(locais.map((l) => [l.id, l]));
   const itens = [...locais];
   for (const s of servidor) if (!porId.has(s.id)) itens.push({ ...s, estado: 'remoto' });
+  const tecSv = new Map(servidor.map((s) => [s.id, s.tec]));
+  for (const l of itens) if (!l.tec && tecSv.get(l.id)) l.tec = tecSv.get(l.id);
+  if (CFG.tecnico) for (let i = itens.length - 1; i >= 0; i--) if (itens[i].tec && itens[i].tec !== CFG.tecnico) itens.splice(i, 1);
   const hoje = hojeStr();
   itens.sort((a, b) => (a.data + (a.evento?.inicio || '')).localeCompare(b.data + (b.evento?.inicio || '')));
   const grupos = { 'Hoje': [], 'Próximos': [], 'Anteriores': [] };
@@ -193,7 +198,7 @@ function cartaoLev(l, saida) {
   const prog = l.estado === 'a-enviar' && pend.length ? `<div class="prog"><i style="width:${Math.round((100 * nOk) / pend.length)}%"></i></div>` : '';
   const err = pend.find((s) => s.estado === 'erro');
   return `<div class="card" id="card-${l.id}"><div class="info">
-    <div class="t1">${esc(l.num)} · ${esc(dataPt(l.data))} ${chips[l.estado] || ''}</div>
+    <div class="t1">${l.tec ? `<span class="chip tec tec-${esc(l.tec)}">${esc(l.tec)}</span>` : ''}${esc(l.num)} · ${esc(dataPt(l.data))} ${chips[l.estado] || ''}</div>
     <div class="t2">${esc(linha2 || l.nome)}</div>
     ${err ? `<div class="t2" style="color:var(--err)">Erro: ${esc(err.erro)}</div>` : ''}
     ${prog}<div class="prog" id="dl-${l.id}" style="display:none"><i></i></div>
@@ -235,7 +240,7 @@ async function atualizarListaServidor() {
     // atualizar evento/ficheiros dos que já estão no iPad (sem mexer nas anotações)
     for (const s of servidor) {
       const l = await DB.get('lev', s.id);
-      if (l) { l.evento = s.evento; l.nome = s.nome; l.ficheirosServidor = s.ficheiros; await DB.put('lev', l); }
+      if (l) { l.evento = s.evento; l.nome = s.nome; l.tec = s.tec || l.tec; l.ficheirosServidor = s.ficheiros; await DB.put('lev', l); }
     }
     toast(`${servidor.length} levantamento(s) no Drive`);
   } catch (e) { toast('Erro: ' + e.message, 5000); }
@@ -264,7 +269,7 @@ async function descarregar(id, forcar = false) {
     }
     if (!l) {
       l = {
-        id: base.id, num: base.num, data: base.data, nome: base.nome, designacao: base.designacao, evento: base.evento,
+        id: base.id, num: base.num, data: base.data, nome: base.nome, designacao: base.designacao, evento: base.evento, tec: base.tec || '',
         ficheiros: ficheiros.map((f) => ({ ...f, papel: papelInicial(f) })),
         paginas: [], dvPaginas: [], anot: {}, notas: '', proxFoto: 1, estado: 'pronto', criado: Date.now(),
       };
@@ -440,8 +445,25 @@ const Vis = (() => {
   }
   $('#btAlterna').onclick = () => setFerr(st.ferr === 'borracha' ? (st.ultDesenho || 'caneta') : 'borracha');
   function desfazer() { $('#btUndo').click(); }
+  function carimbosDisponiveis() {
+    return CFG.carimbos.split(',').map((t) => t.trim()).filter(Boolean).map((t) => {
+      const c = /^[○◯]/.test(t);
+      const txt = t.replace(/^[□■▢○◯]\s*/, '').trim().slice(0, 4);
+      return { f: c ? 'c' : 'q', txt };
+    }).filter((c) => c.txt);
+  }
+  function rotuloCarimbo() { $('#btCarimbo').textContent = st.carimbo ? st.carimbo.txt : '▢'; }
+  function escolherCarimbo() {
+    const cs = carimbosDisponiveis();
+    modal(`<h2>Carimbo</h2><div class="paleta">${cs.map((c, i) => `<button data-i="${i}" style="color:${st.cor}"><span class="${c.f}">${esc(c.txt)}</span></button>`).join('')}</div>
+      <p style="color:var(--mut);font-size:14px">Toca na planta para pôr o carimbo (fica ativo até mudares de ferramenta). A lista muda-se no ⚙︎.</p>
+      <div class="acoes"><button id="mCan">Fechar</button></div>`);
+    $('#mCan').onclick = fecharModal;
+    $$('#modalCx .paleta button').forEach((b) => (b.onclick = () => { st.carimbo = cs[+b.dataset.i]; fecharModal(); setFerr('carimbo'); rotuloCarimbo(); }));
+  }
   $$('#gFerr button').forEach((b) => (b.onclick = () => {
     if (b.dataset.f === 'pino') { escolherPino(); return; }
+    if (b.dataset.f === 'carimbo') { escolherCarimbo(); return; }
     setFerr(b.dataset.f);
   }));
   $('#btDedo').onclick = () => { CFG.set('dedo', CFG.dedo ? '0' : '1'); montarFerramentas(); toast(CFG.dedo ? 'O dedo desenha (2 dedos movem)' : 'O dedo move; desenha-se com o Pencil'); };
@@ -597,6 +619,15 @@ const Vis = (() => {
       ctx.beginPath(); ctx.arc(it.x, it.y, it.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.font = `bold ${it.r * 1.05}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(it.n), it.x, it.y + it.r * 0.05); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+    } else if (it.t === 'stamp') {
+      const s = it.s;
+      ctx.lineWidth = s * 0.14; ctx.strokeStyle = it.c; ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.beginPath();
+      if (it.f === 'c') ctx.arc(it.x, it.y, s, 0, Math.PI * 2); else ctx.rect(it.x - s, it.y - s, 2 * s, 2 * s);
+      ctx.fill(); ctx.stroke();
+      const fs = s * (it.txt.length > 2 ? 0.75 : 0.95);
+      ctx.fillStyle = it.c; ctx.font = `bold ${fs}px Helvetica, Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(it.txt, it.x, it.y + s * 0.04); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
     }
   }
   let tracoAtual = null;
@@ -624,6 +655,7 @@ const Vis = (() => {
       return false;
     }
     if (it.t === 'pin') return Math.hypot(it.x - x, it.y - y) < it.r + raio;
+    if (it.t === 'stamp') return Math.abs(it.x - x) < it.s + raio && Math.abs(it.y - y) < it.s + raio;
     if (it.t === 'txt') {
       const linhas = it.txt.split('\n'); const w = Math.max(...linhas.map((l) => l.length)) * it.s * 0.55;
       return x > it.x - raio && x < it.x + w + raio && y > it.y - it.s - raio && y < it.y + (linhas.length - 1) * it.s * 1.2 + raio;
@@ -738,6 +770,12 @@ const Vis = (() => {
     } else if (st.ferr === 'pino') {
       modo = 'pendente';
       colocarPino(x, y);
+    } else if (st.ferr === 'carimbo') {
+      modo = 'pendente';
+      if (!st.carimbo) { escolherCarimbo(); return; }
+      guardarUndo();
+      itensPagina().push({ t: 'stamp', f: st.carimbo.f, txt: st.carimbo.txt, x: +x.toFixed(2), y: +y.toFixed(2), s: +(15 / st.S).toFixed(3), c: st.cor });
+      gravarLev(); desenharTinta();
     }
   }
   function apagarEm(e) {
@@ -847,6 +885,7 @@ const Cam = (() => {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
       video.srcObject = stream; await video.play().catch(() => {});
+      prepararZoom();
     } catch (e) {
       video.style.display = 'none';
       $('#camErro').style.display = 'block';
@@ -854,6 +893,41 @@ const Cam = (() => {
     }
   }
   function desligar() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  // zoom: ótico/digital da própria câmara quando o iPad o permite, senão digital (recorte ao fotografar)
+  let zoom = 1, zCaps = null;
+  function prepararZoom() {
+    zoom = 1; zCaps = null;
+    const tr = stream && stream.getVideoTracks()[0];
+    try { const c = tr && tr.getCapabilities && tr.getCapabilities(); if (c && c.zoom && c.zoom.max > c.zoom.min) zCaps = c.zoom; } catch {}
+    if (zCaps) zoom = Math.max(zCaps.min, Math.min(1, zCaps.max));
+    aplicarZoom();
+  }
+  function aplicarZoom() {
+    const max = zCaps ? Math.min(zCaps.max, 10) : 5, min = zCaps ? zCaps.min : 1;
+    zoom = Math.max(min, Math.min(max, zoom));
+    $('#camZv').textContent = (Math.round(zoom * 10) / 10) + '×';
+    if (zCaps) {
+      video.style.transform = '';
+      const tr = stream && stream.getVideoTracks()[0];
+      if (tr) tr.applyConstraints({ advanced: [{ zoom }] }).catch(() => {});
+    } else video.style.transform = zoom > 1 ? `scale(${zoom})` : '';
+  }
+  $('#camZm').onclick = () => { zoom /= 1.25; aplicarZoom(); };
+  $('#camZp').onclick = () => { zoom *= 1.25; aplicarZoom(); };
+  $('#camZv').onclick = () => { zoom = zCaps ? Math.max(zCaps.min, 1) : 1; aplicarZoom(); };
+  const dedosCam = new Map(); let pinca = null;
+  const areaCam = $('#camArea');
+  areaCam.addEventListener('pointerdown', (e) => {
+    dedosCam.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedosCam.size === 2) { const [a, b] = [...dedosCam.values()]; pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), z: zoom }; }
+  });
+  areaCam.addEventListener('pointermove', (e) => {
+    if (!dedosCam.has(e.pointerId)) return;
+    dedosCam.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinca && dedosCam.size === 2) { const [a, b] = [...dedosCam.values()]; const d = Math.hypot(a.x - b.x, a.y - b.y); if (pinca.d > 0) { zoom = pinca.z * d / pinca.d; aplicarZoom(); } }
+  });
+  const fimCam = (e) => { dedosCam.delete(e.pointerId); if (dedosCam.size < 2) pinca = null; };
+  areaCam.addEventListener('pointerup', fimCam); areaCam.addEventListener('pointercancel', fimCam);
   async function abrir() {
     if (!LEV) return;
     aberta = true; jan.classList.add('on'); posicaoInicial(); mostrarUlt(); await ligar();
@@ -863,9 +937,11 @@ const Cam = (() => {
   async function disparar() {
     if (!stream || !video.videoWidth) return;
     const vw = video.videoWidth, vh = video.videoHeight;
-    const k = CFG.reduzir ? Math.min(1, 2560 / Math.max(vw, vh)) : 1;
-    const c = document.createElement('canvas'); c.width = Math.round(vw * k); c.height = Math.round(vh * k);
-    c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+    const dz = zCaps ? 1 : zoom; // zoom digital: recorta o centro
+    const sw = vw / dz, sh = vh / dz;
+    const k = CFG.reduzir ? Math.min(1, 2560 / Math.max(sw, sh)) : 1;
+    const c = document.createElement('canvas'); c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    c.getContext('2d').drawImage(video, (vw - sw) / 2, (vh - sh) / 2, sw, sh, 0, 0, c.width, c.height);
     const f = $('#camFlash'); f.style.transition = 'none'; f.style.opacity = '.8'; requestAnimationFrame(() => { f.style.transition = 'opacity .3s'; f.style.opacity = '0'; });
     const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.9));
     if (blob) await guardarFotos([blob], false, true);
@@ -878,7 +954,7 @@ const Cam = (() => {
     if (ultUrl) URL.revokeObjectURL(ultUrl); ultUrl = null;
     if (!u) { $('#camUlt').innerHTML = '<span style="opacity:.7">Toca no botão branco para fotografar</span>'; return; }
     ultUrl = URL.createObjectURL(u.blob);
-    $('#camUlt').innerHTML = `<img src="${ultUrl}"><span>${LEV.num}_${pad3(u.n)}</span>${u.pino ? '<span>📍</span>' : `<button id="camMarcar">📍 Marcar</button>`}`;
+    $('#camUlt').innerHTML = `<img src="${ultUrl}" title="${LEV.num}_${pad3(u.n)}">${u.pino ? '<span>📍</span>' : `<button id="camMarcar">📍 Marcar</button>`}`;
     const b = $('#camMarcar');
     if (b) b.onclick = async () => {
       jan.classList.remove('grande');
@@ -998,6 +1074,14 @@ async function gerarPdf(paginas, chave, { notas = '', titulo = '' } = {}) {
         // centrar o texto no círculo, tendo em conta a rotação
         const ox = -w / 2, oy = -s * 0.36;
         page.drawText(txt, { x: X + ox * Math.cos(r) - oy * Math.sin(r), y: Y + ox * Math.sin(r) + oy * Math.cos(r), size: s, font: fontB, color: rgb(1, 1, 1), rotate: degrees(ang) });
+      } else if (it.t === 'stamp') {
+        const [X, Y] = conv(it.x, it.y); const s = it.s; const cor = hexRgb(it.c);
+        if (it.f === 'c') page.drawCircle({ x: X, y: Y, size: s, color: rgb(1, 1, 1), opacity: 0.85, borderColor: cor, borderWidth: s * 0.14 });
+        else page.drawRectangle({ x: X - s, y: Y - s, width: 2 * s, height: 2 * s, color: rgb(1, 1, 1), opacity: 0.85, borderColor: cor, borderWidth: s * 0.14 });
+        const txt = limparTxt(it.txt); const fs = s * (txt.length > 2 ? 0.75 : 0.95); const w = fontB.widthOfTextAtSize(txt, fs);
+        const ang = angulo(it.x, it.y); const r = (ang * Math.PI) / 180;
+        const ox = -w / 2, oy = -fs * 0.36;
+        page.drawText(txt, { x: X + ox * Math.cos(r) - oy * Math.sin(r), y: Y + ox * Math.sin(r) + oy * Math.cos(r), size: fs, font: fontB, color: cor, rotate: degrees(ang) });
       }
     }
   }
@@ -1111,12 +1195,15 @@ $('#btAtualizar').onclick = atualizarListaServidor;
 $('#btCfg').onclick = async () => {
   $('#cfgUrl').value = CFG.url; $('#cfgChave').value = CFG.chave; $('#cfgReduzir').checked = CFG.reduzir; $('#cfgDedo').checked = CFG.dedo;
   $('#versao').textContent = VERSAO; $('#cfgEstado').textContent = '';
+  $('#cfgTec').value = CFG.tecnico; $('#cfgCarimbos').value = CFG.carimbos;
   mostrarEcra('ecraCfg');
   if (navigator.storage?.estimate) { const e = await navigator.storage.estimate(); $('#cfgEspaco').textContent = `A usar ${(e.usage / 1048576).toFixed(0)} MB de ${(e.quota / 1048576 / 1024).toFixed(1)} GB disponíveis.`; }
 };
 $('#btCfgVoltar').onclick = () => mostrarLista();
 $('#cfgReduzir').onchange = (e) => CFG.set('reduzir', e.target.checked ? '1' : '0');
 $('#cfgDedo').onchange = (e) => CFG.set('dedo', e.target.checked ? '1' : '0');
+$('#cfgTec').onchange = (e) => CFG.set('tecnico', e.target.value);
+$('#cfgCarimbos').onchange = (e) => CFG.set('carimbos', e.target.value.trim() || '□AC, □UE, ○TA');
 $('#btCfgGuardar').onclick = async () => {
   CFG.set('url', $('#cfgUrl').value.trim()); CFG.set('chave', $('#cfgChave').value.trim());
   $('#cfgEstado').textContent = 'A testar…';
