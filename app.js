@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.4.2';
+const VERSAO = '1.4.3';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -896,8 +896,18 @@ const Cam = (() => {
     const y = g ? Math.min(g.y, innerHeight - 80) : innerHeight - 440;
     jan.style.left = Math.max(0, x) + 'px'; jan.style.top = Math.max(0, y) + 'px';
   }
+  // No iPad (app no ecrã principal) cada getUserMedia novo pode voltar a pedir autorização.
+  // Por isso a câmara fica ligada em pausa durante a sessão e só se desliga ao fim de 10 min fechada.
+  let tDesligar = null;
   async function ligar() {
     $('#camErro').style.display = 'none'; video.style.display = '';
+    clearTimeout(tDesligar);
+    if (stream && stream.getVideoTracks().some((t) => t.readyState === 'live')) {
+      stream.getTracks().forEach((t) => (t.enabled = true));
+      if (video.srcObject !== stream) video.srcObject = stream;
+      await video.play().catch(() => {});
+      return;
+    }
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 4032 }, height: { ideal: 3024 } } });
       video.srcObject = stream; await video.play().catch(() => {});
@@ -908,7 +918,12 @@ const Cam = (() => {
       $('#camErro').textContent = 'Não foi possível abrir a câmara (' + (e.name || e.message) + '). Confirma a autorização da câmara para esta app nas Definições do iPad.';
     }
   }
-  function desligar() { if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  function desligar() { clearTimeout(tDesligar); if (stream) stream.getTracks().forEach((t) => t.stop()); stream = null; video.srcObject = null; }
+  function pausar() {
+    if (!stream) return;
+    stream.getTracks().forEach((t) => (t.enabled = false));
+    clearTimeout(tDesligar); tDesligar = setTimeout(desligar, 10 * 60 * 1000);
+  }
   // zoom: ótico/digital da própria câmara quando o iPad o permite, senão digital (recorte ao fotografar)
   let zoom = 1, zCaps = null;
   function prepararZoom() {
@@ -948,7 +963,7 @@ const Cam = (() => {
     if (!LEV) return;
     aberta = true; jan.classList.add('on'); posicaoInicial(); mostrarUlt(); await ligar();
   }
-  function fechar() { aberta = false; jan.classList.remove('on'); jan.classList.remove('grande'); desligar(); }
+  function fechar() { aberta = false; jan.classList.remove('on'); jan.classList.remove('grande'); pausar(); }
   function alternar() { aberta ? fechar() : abrir(); }
   async function disparar() {
     if (!stream || !video.videoWidth) return;
