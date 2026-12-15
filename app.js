@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.4.0';
+const VERSAO = '1.4.1';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -1031,10 +1031,28 @@ async function gerarPdf(paginas, chave, { notas = '', titulo = '' } = {}) {
         const b = await DB.get('blobs', p.fileId);
         fontes.set(p.fileId, await PDFDocument.load(await b.arrayBuffer(), { ignoreEncryption: true }));
       }
-      const [cp] = await out.copyPages(fontes.get(p.fileId), [p.n - 1]);
-      page = out.addPage(cp);
-      const vp = (await (await pdfDe(p.fileId)).getPage(p.n)).getViewport({ scale: 1 });
-      conv = (x, y) => vp.convertToPdfPoint(x, y);
+      const src = fontes.get(p.fileId);
+      const pg = await (await pdfDe(p.fileId)).getPage(p.n);
+      const vp = pg.getViewport({ scale: 1 });
+      if (src.isEncrypted) {
+        // PDF protegido (ex.: DV do portal SCE): o pdf-lib não consegue desencriptar e a página
+        // sairia em branco. Usa-se a página desenhada pelo pdf.js como imagem de fundo (~216 dpi).
+        const esc = 3, cv = document.createElement('canvas');
+        const vpi = pg.getViewport({ scale: esc });
+        cv.width = Math.ceil(vpi.width); cv.height = Math.ceil(vpi.height);
+        const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+        await pg.render({ canvasContext: cx, viewport: vpi, intent: 'print' }).promise;
+        const jb = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.9));
+        const im = await out.embedJpg(await jb.arrayBuffer());
+        cv.width = cv.height = 0;
+        page = out.addPage([vp.width, vp.height]);
+        page.drawImage(im, { x: 0, y: 0, width: vp.width, height: vp.height });
+        conv = (x, y) => [x, vp.height - y];
+      } else {
+        const [cp] = await out.copyPages(src, [p.n - 1]);
+        page = out.addPage(cp);
+        conv = (x, y) => vp.convertToPdfPoint(x, y);
+      }
     } else if (p.tipo === 'img') {
       const b = await DB.get('blobs', p.fileId);
       const bytes = await b.arrayBuffer();
