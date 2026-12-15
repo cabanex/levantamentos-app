@@ -4,7 +4,7 @@
 import * as pdfjsLib from './vendor/pdf.min.mjs';
 pdfjsLib.GlobalWorkerOptions.workerSrc = './vendor/pdf.worker.min.mjs';
 
-const VERSAO = '1.4.1';
+const VERSAO = '1.4.2';
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -149,7 +149,7 @@ async function mostrarLista() {
   const itens = [...locais];
   for (const s of servidor) if (!porId.has(s.id)) itens.push({ ...s, estado: 'remoto' });
   const tecSv = new Map(servidor.map((s) => [s.id, s.tec]));
-  for (const l of itens) if (!l.tec && tecSv.get(l.id)) l.tec = tecSv.get(l.id);
+  for (const l of itens) if (tecSv.get(l.id)) l.tec = tecSv.get(l.id);
   if (CFG.tecnico) for (let i = itens.length - 1; i >= 0; i--) if (itens[i].tec && itens[i].tec !== CFG.tecnico) itens.splice(i, 1);
   const hoje = hojeStr();
   itens.sort((a, b) => (a.data + (a.evento?.inicio || '')).localeCompare(b.data + (b.evento?.inicio || '')));
@@ -172,6 +172,7 @@ async function mostrarLista() {
   if (!itens.length) html += `<div class="vazio">Sem levantamentos. Toca em <b>↻ Atualizar</b> com rede para ir buscar a lista ao Drive.</div>`;
   $('#listaConteudo').innerHTML = html;
   $$('#listaConteudo [data-acao]').forEach((b) => (b.onclick = () => acaoCartao(b.dataset.acao, b.dataset.id)));
+  $$('#listaConteudo [data-tec]').forEach((b) => (b.onclick = () => mudarTecnico(b.dataset.tec)));
   const lt = $('#lnkTodosHoje');
   if (lt) lt.onclick = async (e) => { e.preventDefault(); for (const l of grupos['Hoje'].filter((x) => x.estado === 'remoto')) await descarregar(l.id); };
 }
@@ -198,11 +199,26 @@ function cartaoLev(l, saida) {
   const prog = l.estado === 'a-enviar' && pend.length ? `<div class="prog"><i style="width:${Math.round((100 * nOk) / pend.length)}%"></i></div>` : '';
   const err = pend.find((s) => s.estado === 'erro');
   return `<div class="card" id="card-${l.id}"><div class="info">
-    <div class="t1">${l.tec ? `<span class="chip tec tec-${esc(l.tec)}">${esc(l.tec)}</span>` : ''}${esc(l.num)} · ${esc(dataPt(l.data))} ${chips[l.estado] || ''}</div>
+    <div class="t1"><span class="chip tec tec-${esc(l.tec || 'X')}" data-tec="${l.id}" title="Tocar para mudar o técnico">${esc(l.tec || '?')}</span>${esc(l.num)} · ${esc(dataPt(l.data))} ${chips[l.estado] || ''}</div>
     <div class="t2">${esc(linha2 || l.nome)}</div>
     ${err ? `<div class="t2" style="color:var(--err)">Erro: ${esc(err.erro)}</div>` : ''}
     ${prog}<div class="prog" id="dl-${l.id}" style="display:none"><i></i></div>
   </div>${botoes}</div>`;
+}
+async function mudarTecnico(id) {
+  const local = await DB.get('lev', id);
+  const l = local || servidor.find((x) => x.id === id);
+  if (!l) return;
+  const v = await perguntar(`Processo ${l.num}`, 'De quem é este levantamento?', [
+    { t: 'Cancelar', v: null }, { t: 'LC · Luís', v: 'LC' }, { t: 'FM · Filipe', v: 'FM' },
+  ]);
+  if (!v || v === l.tec) return;
+  l.tec = v;
+  if (local) await DB.put('lev', local);
+  const sv = servidor.find((x) => x.id === id); if (sv) sv.tec = v;
+  try { await api('tecnico', { id, tec: v }, true); toast(`${l.num} marcado como ${v}`); }
+  catch (e) { toast('Mudado só neste iPad (' + e.message + ')'); }
+  mostrarLista();
 }
 async function acaoCartao(acao, id) {
   if (acao === 'descarregar') { await descarregar(id); return; }
